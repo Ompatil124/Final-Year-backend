@@ -28,7 +28,8 @@ def generate_pass_pdf(
     )
 
     # 1. Generate QR Code image in memory
-    qr_payload = f"CIVICQUEUE:{token_code}:{pass_ref_code}:{counter_num}"
+    # Only the code, never a link: a phone camera would open a link in the browser
+    qr_payload = pass_ref_code
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
