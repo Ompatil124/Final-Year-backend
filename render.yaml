@@ -1,0 +1,22 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# No secrets here. Values marked "sync: false" are typed into Render's dashboard.
+services:
+  - type: web
+    name: civicqueue-api
+    runtime: python
+    plan: free
+    region: ohio            # same region as the Neon database; cannot be changed later
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.3
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS   # the frontend address, as a list: ["https://your-site.pages.dev"]
+        sync: false
