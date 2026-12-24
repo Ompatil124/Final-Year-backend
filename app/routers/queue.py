@@ -6,6 +6,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.clock import to_ist
 from app.core.database import get_db
 from app.core.deps import get_current_citizen, get_current_staff, get_current_user
 from app.core.rate_limit import join_limiter
@@ -21,7 +22,7 @@ from app.schemas.queue import (
     JoinQueueRequest,
     QueueTimelineItem,
 )
-from app.services.grace import extend_grace
+from app.services.grace import extend_grace, wake_expiry_loop, wake_if_overdue
 from app.services.pass_pdf import generate_pass_pdf
 from app.services.token_generator import local_day_start, lock_service_queue, make_token_codes
 from app.services.wait_time import calculate_wait_time_minutes
@@ -269,6 +270,7 @@ async def get_active_queue(
     if not tokens:
         return ActiveQueueResponse(hasActiveToken=False, token=None, activeTokens=[])
 
+    wake_if_overdue(tokens)
     todays, counters = await _load_queue_state(db, {t.service_id for t in tokens})
     active_details = [_token_detail(t, todays, counters) for t in tokens]
 
@@ -287,7 +289,8 @@ async def extend_grace_period(
     db: AsyncSession = Depends(get_db)
 ):
     """Extends the grace window of a token that was called while the holder was away."""
-    token = await db.get(QueueToken, token_id)
+    # Row lock: the expiry job may be cancelling this very token right now.
+    token = await db.get(QueueToken, token_id, with_for_update=True)
     if not token or token.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Token not found")
     try:
@@ -295,9 +298,10 @@ async def extend_grace_period(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     await db.commit()
+    wake_expiry_loop()
 
     return {
-        "message": f"Grace period extended until {new_expiry.astimezone().strftime('%I:%M %p')}",
+        "message": f"Grace period extended until {to_ist(new_expiry).strftime('%I:%M %p')}",
         "status": "grace_period",
         "graceExpiry": new_expiry.isoformat(),
     }

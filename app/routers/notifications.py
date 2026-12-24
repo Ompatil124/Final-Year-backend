@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import desc, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import to_ist
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.notification import Notification
@@ -23,7 +24,7 @@ def _relative_time(created_at: datetime) -> str:
         return f"{mins} min ago"
     if mins < 24 * 60:
         return f"{mins // 60} hr ago"
-    return created_at.astimezone().strftime("%d %b")
+    return to_ist(created_at).strftime("%d %b")
 
 
 @router.get("", response_model=NotificationsListResponse)

@@ -4,6 +4,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.clock import to_ist
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.queue_token import QueueToken, TokenStatus
@@ -45,7 +46,7 @@ async def get_user_history(
     }
 
     for t in tokens:
-        date_str = t.joined_at.strftime("%d %b %Y, %I:%M %p") if t.joined_at else "Today"
+        date_str = to_ist(t.joined_at).strftime("%d %b %Y, %I:%M %p") if t.joined_at else "Today"
         
         # Calculate actual or estimated wait time
         wait_str = "—"

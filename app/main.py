@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.database import Base, engine, async_session_maker, keep_pool_warm
+from app.core.database import Base, engine, async_session_maker, warm_pool
 from app.core.security import get_password_hash
 from app.models import (
     User, UserRole,
@@ -219,7 +219,7 @@ async def lifespan(app: FastAPI):
     # Seed default mock data
     await seed_initial_database()
     grace_task = asyncio.create_task(token_expiry_loop())
-    warm_task = asyncio.create_task(keep_pool_warm())
+    warm_task = asyncio.create_task(warm_pool())
     yield
     warm_task.cancel()
     grace_task.cancel()

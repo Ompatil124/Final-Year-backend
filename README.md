@@ -136,6 +136,7 @@ VITE_API_URL=https://your-service.onrender.com/api
 VITE_WS_URL=wss://your-service.onrender.com/ws/queue
 ```
 
-**Keep it awake in college hours:** the free server sleeps after 15 idle minutes. On cron-job.org create
-a job for `https://your-service.onrender.com/`, every 10 minutes, Monday to Saturday, 8:00 to 17:00
-(time zone Asia/Kolkata). Do not run it all day: that would use up Neon's free compute hours.
+**Keep it awake 24/7:** the free server sleeps after 15 idle minutes. On cron-job.org create a job for
+`https://your-service.onrender.com/`, every 10 minutes (`*/10 * * * *`). That page never touches the
+database, so Neon still rests when nobody is using the app. Do not point the job at an `/api/...`
+address: that would keep Neon awake and use up its free compute hours.

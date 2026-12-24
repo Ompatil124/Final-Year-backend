@@ -6,6 +6,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.clock import now_ist
 from app.core.database import get_db
 from app.core.deps import get_current_user_optional
 from app.core.rate_limit import chat_limiter, client_ip, copilot_limiter
@@ -111,7 +112,7 @@ async def send_chat_message(
     Stores conversation history and returns immediate contextual reply.
     """
     chat_limiter.check(current_user.id if current_user else f"ip|{client_ip(request)}")
-    time_str = datetime.now().strftime("%I:%M %p")
+    time_str = now_ist().strftime("%I:%M %p")
 
     # Save user message to database
     if current_user:

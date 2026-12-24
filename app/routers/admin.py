@@ -20,7 +20,7 @@ from app.schemas.admin import (
     AdminMetricsResponse,
     MetricItem,
 )
-from app.services.grace import REPORT_WINDOW_MINS, start_grace
+from app.services.grace import REPORT_WINDOW_MINS, start_grace, wake_expiry_loop, wake_if_overdue
 from app.services.token_generator import local_day_start
 from app.services.wait_time import calculate_queue_velocity
 from app.ws.connection_manager import push_queue_update, ws_manager
@@ -127,6 +127,7 @@ async def get_waiting_tokens(
     )
     res = await db.execute(query)
     tokens = res.scalars().all()
+    wake_if_overdue(tokens)
 
     result = []
     for t in tokens:
@@ -375,8 +376,8 @@ async def mark_no_show(
 ):
     """
     The called citizen is not at the counter: move the token to GRACE_PERIOD.
-    They get REPORT_WINDOW_MINS to arrive (extendable once); the background
-    sweep in services/grace.py cancels it when the window runs out.
+    They get REPORT_WINDOW_MINS to arrive (extendable once); the expiry
+    loop in services/grace.py cancels it when the window runs out.
     """
     token = (await db.execute(
         select(QueueToken).options(joinedload(QueueToken.service), joinedload(QueueToken.counter))
@@ -398,6 +399,7 @@ async def mark_no_show(
         tone="amber",
     ))
     await db.commit()
+    wake_expiry_loop()
 
     await ws_manager.send_personal_message({
         "event": "TOKEN_GRACE",

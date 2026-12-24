@@ -152,6 +152,73 @@ def test_signup_requires_real_contact_details():
     assert User.__table__.c.phone.default is None and User.__table__.c.location.default is None
 
 
+def test_late_extension_is_refused():
+    t = QueueToken(status=TokenStatus.SERVING)
+    start_grace(t)
+    t.called_at -= timedelta(minutes=4)
+    t.grace_expiry -= timedelta(minutes=4)  # ended a minute ago, not yet cancelled
+    try:
+        extend_grace(t, 5)
+        raise AssertionError("an expired grace period must not be extendable")
+    except ValueError as e:
+        assert "already over" in str(e)
+
+
+def test_times_are_indian_on_any_server():
+    from unittest.mock import patch
+    from app.core import clock
+    from app.services import token_generator
+    utc = timezone.utc
+    assert clock.to_ist(datetime(2026, 1, 5, 4, 30, tzinfo=utc)).strftime("%d %b, %I:%M %p") == "05 Jan, 10:00 AM"
+    assert clock.to_ist(datetime(2026, 1, 5, 4, 30)).hour == 10  # naive = UTC
+    # The day changes at midnight in India (18:30 UTC), not at midnight UTC (5:30 AM in India)
+    for now, start in (
+        (datetime(2026, 1, 5, 18, 29, tzinfo=utc), datetime(2026, 1, 4, 18, 30, tzinfo=utc)),
+        (datetime(2026, 1, 5, 18, 31, tzinfo=utc), datetime(2026, 1, 5, 18, 30, tzinfo=utc)),
+        (datetime(2026, 1, 6, 0, 1, tzinfo=utc), datetime(2026, 1, 5, 18, 30, tzinfo=utc)),
+    ):
+        with patch.object(token_generator, "now_ist", lambda: clock.to_ist(now)):
+            assert token_generator.local_day_start() == start
+
+
+def test_expiry_timer_sleeps_until_needed():
+    from app.services.grace import MIN_WAIT_SECS, seconds_until_next_check
+    now = datetime(2026, 1, 5, 6, 30, tzinfo=timezone.utc)  # 12:00 noon in India
+    assert seconds_until_next_check(None, now) == 12 * 3600 + 1  # nothing pending: midnight
+    assert seconds_until_next_check(now + timedelta(minutes=3), now) == 180
+    assert seconds_until_next_check(now + timedelta(days=2), now) == 12 * 3600 + 1
+    assert seconds_until_next_check(now - timedelta(minutes=1), now) == MIN_WAIT_SECS
+
+
+def test_expiry_loop_retries_and_wakes():
+    from unittest.mock import patch
+    from app.services import grace
+    checks = []
+
+    async def check():
+        checks.append(1)
+        if len(checks) == 1:
+            raise ConnectionError("database unreachable")
+
+    async def nothing_pending():
+        return None
+
+    async def scenario():
+        loop_task = asyncio.create_task(grace.token_expiry_loop())
+        await asyncio.sleep(0.2)
+        assert len(checks) == 2, "a failed check must be retried"
+        await asyncio.sleep(0.2)
+        assert len(checks) == 2, "with nothing pending it must stay asleep"
+        grace.wake_expiry_loop()
+        await asyncio.sleep(0.05)
+        assert len(checks) == 3, "a grace change must wake it"
+        loop_task.cancel()
+
+    with patch.multiple(grace, expire_tokens_once=check, _next_grace_expiry=nothing_pending,
+                        RETRY_SECS=0.05, _wake=asyncio.Event()), patch.object(grace.log, "exception"):
+        asyncio.run(scenario())
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
