@@ -130,11 +130,25 @@ def test_client_ip_trusts_render_header_only_on_render():
             os.environ["RENDER"] = old
 
 
-def test_signup_never_invents_contact_details():
+def test_signup_requires_real_contact_details():
+    from pydantic import ValidationError
     from app.models.user import User
     from app.schemas.auth import UserRegister
-    u = UserRegister(name="A", email="a@b.com", password="longenough")
-    assert u.phone is None and u.location is None
+
+    def signup(**extra):
+        return UserRegister(name="A", email="a@b.com", password="longenough", **extra)
+
+    for typed in ("9876501234", "09876501234", "+91 98765 01234", "919876501234", "98765-01234"):
+        assert signup(phone=typed, location=" Nashik ").phone == "+91 9876501234"
+    assert signup(phone="9876501234", location=" Nashik ").location == "Nashik"
+    bad = [{}, {"phone": "9876501234"}, {"location": "Nashik"}, {"phone": "9876501234", "location": "  "}]
+    bad += [{"phone": p, "location": "Nashik"} for p in ("", "12345", "1234567890", "98765012345", "abcdefghij")]
+    for extra in bad:
+        try:
+            signup(**extra)
+        except ValidationError:
+            continue
+        assert False, f"should be refused: {extra}"
     assert User.__table__.c.phone.default is None and User.__table__.c.location.default is None
 
 

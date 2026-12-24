@@ -28,8 +28,8 @@ async def register_user(payload: UserRegister, request: Request, db: AsyncSessio
         email=payload.email,
         password_hash=get_password_hash(payload.password),
         role=UserRole.STUDENT,
-        phone=payload.phone or None,
-        location=payload.location or None,
+        phone=payload.phone,
+        location=payload.location,
         notification_pref=True,
         email_updates_pref=True
     )
