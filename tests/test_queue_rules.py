@@ -219,6 +219,54 @@ def test_expiry_loop_retries_and_wakes():
         asyncio.run(scenario())
 
 
+def test_push_only_goes_to_real_push_services():
+    import base64
+    from pydantic import ValidationError
+    from app.schemas.notification import PushSubscriptionIn
+    b64 = lambda n: base64.urlsafe_b64encode(bytes(n)).decode().rstrip("=")
+
+    def allowed(endpoint, p=65, a=16):
+        try:
+            PushSubscriptionIn(endpoint=endpoint, keys={"p256dh": b64(p), "auth": b64(a)})
+            return True
+        except ValidationError:
+            return False
+
+    for good in ("https://fcm.googleapis.com/fcm/send/x", "https://web.push.apple.com/x",
+                 "https://updates.push.services.mozilla.com/wpush/v2/x", "https://wns2-pn1p.notify.windows.com/w/?token=x"):
+        assert allowed(good), good
+    for bad in ("http://fcm.googleapis.com/x", "https://localhost/x", "https://169.254.169.254/x",
+                "https://evil.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/x",
+                "https://fcm.googleapis.com@evil.com/x", "https://fcm.googleapis.com:8080/x"):
+        assert not allowed(bad), bad
+    assert not allowed("https://web.push.apple.com/x", p=10) and not allowed("https://web.push.apple.com/x", a=3)
+
+
+def test_push_message_can_be_decrypted_by_the_browser():
+    import base64
+    import json
+    from unittest.mock import patch
+    import http_ece
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from app.services import push
+    browser, auth = ec.generate_private_key(ec.SECP256R1()), b"0123456789abcdef"
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
+    pub = browser.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    sub = SimpleNamespace(endpoint="https://fcm.googleapis.com/x", p256dh=b64(pub), auth=b64(auth))
+    with patch("requests.post") as post:
+        post.return_value.status_code = 201
+        assert push._send_one(sub, json.dumps({"title": "Your turn"})) is True
+        sent = post.call_args.kwargs
+        assert json.loads(http_ece.decrypt(sent["data"], private_key=browser, auth_secret=auth)) == {"title": "Your turn"}
+        headers = {k.lower(): v for k, v in sent["headers"].items()}
+        assert push.PUBLIC_KEY in headers["authorization"] and headers["urgency"] == "high"
+        post.return_value.status_code = 410  # unsubscribed: drop the record
+        assert push._send_one(sub, "{}") is False
+        post.return_value.status_code = 500  # temporary: keep it
+        assert push._send_one(sub, "{}") is True
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

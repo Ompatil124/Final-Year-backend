@@ -24,6 +24,7 @@ from app.core.clock import now_ist, to_ist
 from app.core.database import async_session_maker, read_session_maker
 from app.models.notification import Notification
 from app.models.queue_token import QueueToken, TokenStatus
+from app.services.push import push_to_user
 from app.services.token_generator import local_day_start
 from app.ws.connection_manager import push_queue_update, ws_manager
 
@@ -100,6 +101,8 @@ async def expire_tokens_once() -> int:
                 "tokenCode": t.token_code,
                 "message": messages[t.id],
             }, t.user_id)
+            if t.joined_at >= local_day_start():  # no phone alerts at midnight for yesterday's tokens
+                push_to_user(t.user_id, messages[t.id], "Please join the queue again.", tag=t.id)
         return len(expired)
 
 

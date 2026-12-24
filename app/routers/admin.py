@@ -21,6 +21,7 @@ from app.schemas.admin import (
     MetricItem,
 )
 from app.services.grace import REPORT_WINDOW_MINS, start_grace, wake_expiry_loop, wake_if_overdue
+from app.services.push import push_to_user
 from app.services.token_generator import local_day_start
 from app.services.wait_time import calculate_queue_velocity
 from app.ws.connection_manager import push_queue_update, ws_manager
@@ -350,11 +351,14 @@ async def call_next_token(
 
     await ws_manager.send_personal_message({
         "event": "TOKEN_CALLED_YOUR_TURN",
+        "tokenId": next_token.id,
         "tokenCode": next_token.token_code,
         "counter": counter_num,
         "service": svc_name,
         "message": f"Please proceed towards Counter {counter_num} now!"
     }, user_id=next_token.user_id)
+    push_to_user(next_token.user_id, f"It's your turn! Token {next_token.token_code}",
+                 f"Go to Counter {counter_num} now for {svc_name}.", tag=next_token.id)
 
     return CallNextResponse(
         message=f"Called {next_token.token_code} ({svc_name}) for {user_name} to Counter {counter_num}",
@@ -403,11 +407,14 @@ async def mark_no_show(
 
     await ws_manager.send_personal_message({
         "event": "TOKEN_GRACE",
+        "tokenId": token.id,
         "tokenCode": token.token_code,
         "counter": counter_num,
         "graceExpiry": token.grace_expiry.isoformat(),
         "message": f"You missed your call! Reach Counter {counter_num} within {REPORT_WINDOW_MINS} min.",
     }, token.user_id)
+    push_to_user(token.user_id, f"You missed your call! Token {token.token_code}",
+                 f"Reach Counter {counter_num} within {REPORT_WINDOW_MINS} minutes, or open the site to extend.", tag=token.id)
     await push_queue_update(db, token.service_id, {"event": "QUEUE_UPDATED", "serviceId": token.service_id},
                             exclude_user_id=token.user_id)
 
