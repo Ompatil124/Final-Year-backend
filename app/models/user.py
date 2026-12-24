@@ -31,8 +31,8 @@ class User(Base):
         default=UserRole.STUDENT,
         nullable=False
     )
-    phone: Mapped[str] = mapped_column(String(50), nullable=True, default="+91 9876543210")
-    location: Mapped[str] = mapped_column(String(255), nullable=True, default="Pune, Maharashtra")
+    phone: Mapped[str] = mapped_column(String(50), nullable=True)
+    location: Mapped[str] = mapped_column(String(255), nullable=True)
     notification_pref: Mapped[bool] = mapped_column(Boolean, default=True)
     email_updates_pref: Mapped[bool] = mapped_column(Boolean, default=True)
     

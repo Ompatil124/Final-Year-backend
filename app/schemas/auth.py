@@ -11,8 +11,8 @@ class UserRegister(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    phone: Optional[str] = Field(default="+91 9876543210", max_length=20)
-    location: Optional[str] = Field(default="Pune, Maharashtra", max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    location: Optional[str] = Field(default=None, max_length=120)
 
 
 class UserLogin(BaseModel):

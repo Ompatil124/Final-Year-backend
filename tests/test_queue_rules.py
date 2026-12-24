@@ -130,6 +130,14 @@ def test_client_ip_trusts_render_header_only_on_render():
             os.environ["RENDER"] = old
 
 
+def test_signup_never_invents_contact_details():
+    from app.models.user import User
+    from app.schemas.auth import UserRegister
+    u = UserRegister(name="A", email="a@b.com", password="longenough")
+    assert u.phone is None and u.location is None
+    assert User.__table__.c.phone.default is None and User.__table__.c.location.default is None
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
